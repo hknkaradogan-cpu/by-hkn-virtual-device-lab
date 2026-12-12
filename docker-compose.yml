@@ -1,0 +1,20 @@
+services:
+  api:
+    build: ./backend
+    container_name: by-hkn-api
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: development
+      CORS_ORIGINS: http://localhost:5173
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    container_name: by-hkn-web
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:8000
+    depends_on:
+      - api
+    restart: unless-stopped
