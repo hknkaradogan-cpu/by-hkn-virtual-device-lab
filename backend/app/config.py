@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     # Genel
     app_name: str = "BY-HKN Virtual Device Lab"
+    timezone: str = "Europe/Istanbul"  # raporlarda gösterilecek saat dilimi
     data_dir: Path = Path("./data")
     database_url: str = ""  # boşsa data_dir/byhkn.db (SQLite). PostgreSQL: postgresql+psycopg://...
 

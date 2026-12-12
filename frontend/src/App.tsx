@@ -1,19 +1,130 @@
-import { useCallback, useEffect, useState } from "react";
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
-type Device = { id:string; name:string; android_version:string; resolution:string; cpu_limit:number; memory_mb:number; state:"running"|"stopped"|"error"|"provisioning"; runtime_note:string };
-type Summary = { total:number; running:number; stopped:number; errors:number; runtime_connected:boolean; runtime_message:string };
-export default function App() {
- const [devices,setDevices]=useState<Device[]>([]); const [summary,setSummary]=useState<Summary|null>(null); const [name,setName]=useState(""); const [version,setVersion]=useState("Android 13"); const [busy,setBusy]=useState(false); const [message,setMessage]=useState("Sunucuya bağlanılıyor…");
- const refresh=useCallback(async()=>{try{const [d,s]=await Promise.all([fetch(API+"/api/devices"),fetch(API+"/api/summary")]);if(!d.ok||!s.ok)throw new Error();setDevices(await d.json());setSummary(await s.json());setMessage("API bağlantısı aktif");}catch{setMessage("API bağlantısı kurulamadı. Docker servislerini kontrol edin.");}},[]);
- useEffect(()=>{refresh();},[refresh]);
- async function addDevice(e:React.FormEvent){e.preventDefault();if(!name.trim())return;setBusy(true);try{const r=await fetch(API+"/api/devices",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name.trim(),android_version:version})});const data=await r.json();if(!r.ok)throw new Error(data.detail||"Profil oluşturulamadı");setName("");await refresh();setMessage("Cihaz profili oluşturuldu.");}catch(err){setMessage(err instanceof Error?err.message:"Hata oluştu");}finally{setBusy(false);}}
- async function start(id:string){try{const r=await fetch(API+"/api/devices/"+id+"/start",{method:"POST"});const d=await r.json();if(!r.ok)throw new Error(d.detail||"İşlem başarısız");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"İşlem başarısız");}}
- async function remove(id:string){if(!confirm("Bu cihaz profilini silmek istiyor musunuz?"))return;await fetch(API+"/api/devices/"+id,{method:"DELETE"});await refresh();}
- return <div className="shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">H</span><div><b>BY-HKN</b><small>DEVICE LAB</small></div></div><div className="nav-label">ÇALIŞMA ALANI</div><div className="nav-item active">▦　Genel Bakış</div><div className="nav-item">▣　Cihaz Profilleri</div><div className="nav-item muted">⌘　Test Senaryoları <small>Yakında</small></div><div className="nav-item muted">▤　Test Raporları <small>Yakında</small></div><div className="side-bottom"><i/>Yerel laboratuvar<br/><small>İlk geliştirme sürümü</small></div></aside>
- <main className="main"><header><div><div className="eyebrow">ANDROID TEST PLATFORMU</div><h1>Genel Bakış</h1><p>Test cihazlarını ve laboratuvar durumunu yönetin.</p></div><div className="connection">●　{message}</div></header>
- <section className="notice"><b>ÖNEMLİ · ANDROID HOST BAĞLI DEĞİL</b><p>{summary?.runtime_message||"Android çalışma katmanı yapılandırılmayı bekliyor."} Şu anda profil yönetimi kullanılabilir; gerçek cihaz başlatma henüz etkin değil.</p></section>
- <section className="stats"><Stat label="TOPLAM PROFİL" value={summary?.total??"—"} icon="▦"/><Stat label="ÇALIŞAN CİHAZ" value={summary?.running??"—"} icon="▶"/><Stat label="DURDURULAN" value={summary?.stopped??"—"} icon="Ⅱ"/><Stat label="HATA" value={summary?.errors??"—"} icon="!"/></section>
- <section className="panel"><div className="panel-head"><div><h2>Yeni cihaz profili</h2><p>Test için sanal cihaz yapılandırması kaydedin.</p></div><span className="tag">PROFİL YÖNETİMİ</span></div><form className="create-form" onSubmit={addDevice}><label>Cihaz adı<input value={name} onChange={e=>setName(e.target.value)} placeholder="Örn. Samsung Test 01" minLength={2} maxLength={48} required/></label><label>Android sürümü<select value={version} onChange={e=>setVersion(e.target.value)}><option>Android 15</option><option>Android 14</option><option>Android 13</option><option>Android 12</option><option>Android 11</option></select></label><button disabled={busy}>{busy?"Kaydediliyor…":"+ Profil oluştur"}</button></form></section>
- <section className="panel"><div className="panel-head"><div><h2>Cihaz profilleri</h2><p>Oluşturduğunuz test cihazları.</p></div><button className="secondary" onClick={refresh}>↻ Yenile</button></div>{devices.length===0?<div className="empty"><div>▣</div><b>Henüz cihaz profili yok</b><p>Yukarıdaki formdan ilk test profilinizi oluşturun.</p></div>:<div className="device-list">{devices.map(d=><article className="device" key={d.id}><div className="device-icon">▣</div><div className="device-info"><b>{d.name}</b><small>{d.android_version} · {d.resolution} · {d.cpu_limit} CPU · {d.memory_mb} MB RAM</small><small>{d.runtime_note}</small></div><span className={"state "+d.state}>{d.state==="stopped"?"DURDURULDU":d.state.toUpperCase()}</span><button className="secondary small" onClick={()=>start(d.id)}>Başlat</button><button className="danger small" onClick={()=>remove(d.id)}>Sil</button></article>)}</div>}</section><footer>BY-HKN DEVICE LAB <span>v0.1.0 · Açık kaynak geliştirme sürümü</span></footer></main></div>;
+import { useEffect, useState } from "react";
+import { api, getToken, setToken, setUnauthorizedHandler } from "./api";
+import { ToastProvider } from "./ui";
+import Login from "./pages/Login";
+import Overview from "./pages/Overview";
+import Devices from "./pages/Devices";
+import Screens from "./pages/Screens";
+import TestCenter from "./pages/TestCenter";
+import Customers from "./pages/Customers";
+import SystemPage from "./pages/System";
+import AuditPage from "./pages/Audit";
+import Settings from "./pages/Settings";
+
+const NAV = [
+  { key: "genel", label: "Genel Bakış", icon: "▦" },
+  { key: "cihazlar", label: "Sanal Cihazlar", icon: "▣" },
+  { key: "ekranlar", label: "Canlı Ekranlar", icon: "◫" },
+  { key: "test", label: "APK & Test Merkezi", icon: "⌘" },
+  { key: "musteriler", label: "Müşteri & Raporlar", icon: "▤" },
+  { key: "sistem", label: "Sistem & Kapasite", icon: "⚙" },
+  { key: "kayitlar", label: "İşlem Kayıtları", icon: "≡" },
+  { key: "ayarlar", label: "Hesap", icon: "◉" },
+] as const;
+type PageKey = (typeof NAV)[number]["key"];
+
+function currentPage(): PageKey {
+  const h = location.hash.replace("#/", "") as PageKey;
+  return NAV.some((n) => n.key === h) ? h : "genel";
 }
-function Stat({label,value,icon}:{label:string;value:string|number;icon:string}){return <div className="stat"><div className="stat-icon">{icon}</div><div><small>{label}</small><strong>{value}</strong></div></div>;}
+
+export default function App() {
+  const [authed, setAuthed] = useState<boolean>(!!getToken());
+  const [user, setUser] = useState("");
+  const [page, setPage] = useState<PageKey>(currentPage());
+  const [simulated, setSimulated] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setAuthed(false));
+    const onHash = () => setPage(currentPage());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    if (!authed) return;
+    api<{ username: string }>("/api/auth/me").then((u) => setUser(u.username)).catch(() => {});
+    api<{ simulated: boolean }>("/api/system/health").then((h) => setSimulated(h.simulated)).catch(() => {});
+  }, [authed]);
+
+  async function logout() {
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } catch {
+      /* yine de çık */
+    }
+    setToken("");
+    setAuthed(false);
+  }
+
+  if (!authed) {
+    return (
+      <ToastProvider>
+        <Login onLogin={() => setAuthed(true)} />
+      </ToastProvider>
+    );
+  }
+
+  const go = (k: PageKey) => {
+    location.hash = "#/" + k;
+    setMenuOpen(false);
+  };
+
+  return (
+    <ToastProvider>
+      <div className="shell">
+        <aside className={"sidebar" + (menuOpen ? " open" : "")}>
+          <div className="brand">
+            <span className="brand-mark">H</span>
+            <div>
+              <b>BY-HKN</b>
+              <small>VIRTUAL DEVICE LAB</small>
+            </div>
+          </div>
+          <div className="nav-label">ÇALIŞMA ALANI</div>
+          {NAV.map((n) => (
+            <div key={n.key} className={"nav-item" + (page === n.key ? " active" : "")} onClick={() => go(n.key)}>
+              <span className="nav-icon">{n.icon}</span>
+              {n.label}
+            </div>
+          ))}
+          <div className="side-bottom">
+            <i className={simulated ? "sim" : ""} />
+            {user || "…"}
+            <br />
+            <small>{simulated ? "SİMÜLASYON modu" : "Gerçek cihaz modu"}</small>
+            <button className="secondary small block" onClick={logout}>
+              Çıkış yap
+            </button>
+          </div>
+        </aside>
+        <main className="main">
+          <button className="menu-btn secondary small" onClick={() => setMenuOpen(!menuOpen)}>
+            ☰ Menü
+          </button>
+          {simulated && (
+            <section className="notice">
+              <b>SİMÜLASYON MODU AÇIK</b>
+              <p>
+                Bu sunucu BYHKN_RUNTIME=simulated ile çalışıyor. Ekranlar ve test sonuçları gerçek Android cihazından gelmez ve
+                raporlarda "SİMÜLASYON" olarak işaretlenir. Gerçek cihaz için .env içinde BYHKN_RUNTIME=redroid yapın.
+              </p>
+            </section>
+          )}
+          {page === "genel" && <Overview />}
+          {page === "cihazlar" && <Devices />}
+          {page === "ekranlar" && <Screens />}
+          {page === "test" && <TestCenter />}
+          {page === "musteriler" && <Customers />}
+          {page === "sistem" && <SystemPage />}
+          {page === "kayitlar" && <AuditPage />}
+          {page === "ayarlar" && <Settings />}
+          <footer>
+            BY-HKN VIRTUAL DEVICE LAB <span>v1.0.0 · Açık kaynak · Kendi sunucunuzda çalışır</span>
+          </footer>
+        </main>
+      </div>
+    </ToastProvider>
+  );
+}

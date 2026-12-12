@@ -1,20 +1,46 @@
+# BY-HKN Virtual Device Lab
+# Başlatma: ./scripts/start.sh   Durdurma: ./scripts/stop.sh
+name: byhkn
+
 services:
   api:
     build: ./backend
-    container_name: by-hkn-api
-    ports:
-      - "8000:8000"
+    container_name: byhkn-api
+    env_file: .env
     environment:
-      APP_ENV: development
-      CORS_ORIGINS: http://localhost:5173
+      BYHKN_DATA_DIR: /data
+      BYHKN_DOCKER_NETWORK: byhkn-devices
+    volumes:
+      - ./data:/data
+      # API, Redroid cihaz konteynerlerini oluşturmak için Docker'a erişir.
+      # GÜVENLİK: Bu erişim root yetkisine eşdeğerdir; paneli yalnızca güvendiğiniz ağda açın.
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [internal, devices]
     restart: unless-stopped
+    # Port DIŞARI AÇILMAZ; yalnızca nginx üzerinden erişilir.
+
   web:
     build: ./frontend
-    container_name: by-hkn-web
+    container_name: byhkn-web
+    depends_on: [api]
     ports:
-      - "5173:5173"
-    environment:
-      VITE_API_URL: http://localhost:8000
-    depends_on:
-      - api
+      # Varsayılan: yalnızca bu bilgisayardan erişim. Yerel ağa açmak için .env içinde BYHKN_BIND=0.0.0.0
+      - "${BYHKN_BIND:-127.0.0.1}:${BYHKN_PORT:-8080}:80"
+    networks: [internal]
     restart: unless-stopped
+
+  # İsteğe bağlı: Appium sunucusu (docker compose --profile appium up -d)
+  # Cihazlara iç ağdan ADB ile bağlanır; ADB portu dışarı açılmaz.
+  appium:
+    image: appium/appium:latest
+    profiles: ["appium"]
+    container_name: byhkn-appium
+    networks: [devices]
+    restart: unless-stopped
+
+networks:
+  internal: {}
+  devices:
+    # Redroid cihaz konteynerleri bu ağa bağlanır. ADB (5555) yalnızca bu ağ içinden erişilebilir.
+    name: byhkn-devices
+    driver: bridge

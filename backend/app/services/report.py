@@ -13,6 +13,9 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from zoneinfo import ZoneInfo
+
+from ..config import get_settings
 from ..models import Bug, Customer, Project, TestRun
 
 NAVY = colors.HexColor("#0a1633")
@@ -39,6 +42,16 @@ def _fonts() -> tuple[str, str]:
     return "Helvetica", "Helvetica-Bold"  # Türkçe karakterler eksik görünebilir
 
 
+def _local(d: dt.datetime | None) -> str:
+    if not d:
+        return "-"
+    try:
+        tz = ZoneInfo(get_settings().timezone)
+    except Exception:  # noqa: BLE001
+        tz = dt.timezone.utc
+    return d.replace(tzinfo=dt.timezone.utc).astimezone(tz).strftime("%d.%m.%Y %H:%M")
+
+
 def build_project_report(project: Project, customer: Customer, runs: list[TestRun], bugs: list[Bug], out: Path) -> Path:
     finished = [r for r in runs if r.status in ("passed", "failed", "error")]
     if not finished:
@@ -49,6 +62,7 @@ def build_project_report(project: Project, customer: Customer, runs: list[TestRu
         "h1": ParagraphStyle("h1", parent=ss["Title"], fontName=bold, textColor=NAVY, fontSize=20),
         "h2": ParagraphStyle("h2", parent=ss["Heading2"], fontName=bold, textColor=NAVY, fontSize=13, spaceBefore=10),
         "p": ParagraphStyle("p", parent=ss["BodyText"], fontName=font, fontSize=9.5, leading=13),
+        "cell": ParagraphStyle("c", parent=ss["BodyText"], fontName=font, fontSize=8, leading=10),
         "small": ParagraphStyle("s", parent=ss["BodyText"], fontName=font, fontSize=8, leading=10, textColor=colors.grey),
         "warn": ParagraphStyle("w", parent=ss["BodyText"], fontName=bold, fontSize=10, textColor=colors.HexColor("#b00020")),
     }
@@ -56,7 +70,10 @@ def build_project_report(project: Project, customer: Customer, runs: list[TestRu
     def P(t: str, k: str = "p") -> Paragraph:  # noqa: N802
         return Paragraph(escape(str(t)).replace("\n", "<br/>"), st[k])
 
+    hdr = ParagraphStyle("hdr", fontName=bold, fontSize=8, leading=10, textColor=colors.white)
+
     def tbl(data: list, widths: list) -> Table:
+        data = [[Paragraph(escape(str(c)), hdr) for c in data[0]], *data[1:]]
         t = Table(data, colWidths=widths, repeatRows=1)
         t.setStyle(TableStyle([
             ("FONT", (0, 0), (-1, -1), font, 8.5), ("FONT", (0, 0), (-1, 0), bold, 8.5),
@@ -73,7 +90,7 @@ def build_project_report(project: Project, customer: Customer, runs: list[TestRu
         P("BY-HKN Virtual Device Lab", "small"),
         Paragraph("Test Sonuç Raporu", st["h1"]),
         P(f"Müşteri: {customer.name}   |   Proje: {project.name}"),
-        P(f"Rapor tarihi: {dt.datetime.now().strftime('%d.%m.%Y %H:%M')}   |   Kayıt sayısı: {len(finished)}", "small"),
+        P(f"Rapor tarihi: {_local(dt.datetime.now(dt.timezone.utc).replace(tzinfo=None))}   |   Kayıt sayısı: {len(finished)}", "small"),
         Spacer(1, 6),
     ]
     if sim:
@@ -83,16 +100,18 @@ def build_project_report(project: Project, customer: Customer, runs: list[TestRu
         Paragraph("Özet", st["h2"]),
         tbl([["Gerçek cihaz testi", "Başarılı", "Başarısız/Hata", "Çökme tespit edilen", "Açık hata kaydı"],
              [len(real), passed, len(real) - passed, sum(r.crash_detected for r in real),
-              sum(b.status == "acik" for b in bugs)]], [34 * mm] * 5),
+              sum(b.status == "acik" for b in bugs)]], [36 * mm] * 5),
         Paragraph("Test Çalıştırmaları", st["h2"]),
     ]
-    rows = [["#", "Cihaz", "Android", "Çözünürlük", "Sonuç", "Tarih", "Özet"]]
+    rows = [["#", "Cihaz", "Sürüm", "Ekran", "Sonuç", "Bitiş", "Özet"]]
     for r in finished:
         d = r.device_snapshot or {}
-        rows.append([str(r.id), P(d.get("name", "-")), d.get("android_version", "-"), f"{d.get('width', '?')}x{d.get('height', '?')}",
-                     STATUS_TR.get(r.status, r.status) + (" (SİM)" if r.simulated else ""),
-                     r.finished_at.strftime("%d.%m.%Y %H:%M") if r.finished_at else "-", P(r.summary)])
-    story.append(tbl(rows, [10 * mm, 28 * mm, 16 * mm, 20 * mm, 22 * mm, 24 * mm, 50 * mm]))
+        c = "cell"
+        rows.append([str(r.id), P(d.get("name", "-"), c), P("Android " + str(d.get("android_version", "-")).split(".")[0], c),
+                     P(f"{d.get('width', '?')}×{d.get('height', '?')}", c),
+                     P(STATUS_TR.get(r.status, r.status) + ("\nSİMÜLASYON" if r.simulated else ""), c),
+                     P(_local(r.finished_at), c), P(r.summary, c)])
+    story.append(tbl(rows, [8 * mm, 28 * mm, 20 * mm, 20 * mm, 24 * mm, 26 * mm, 54 * mm]))
 
     story.append(Paragraph("Bulunan Hatalar", st["h2"]))
     if bugs:

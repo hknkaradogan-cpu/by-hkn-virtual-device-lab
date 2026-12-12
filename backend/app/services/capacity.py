@@ -5,6 +5,9 @@ Kural: "100 profil" ≠ "100 eşzamanlı cihaz". Profil oluşturmak ücretsizdir
 from __future__ import annotations
 
 import os
+import threading
+import time
+from collections import deque
 from dataclasses import asdict, dataclass
 
 import psutil
@@ -34,6 +37,35 @@ class CapacityDecision:
     estimated_max_concurrent: int
 
 
+_cpu_samples: deque[float] = deque(maxlen=5)
+_sampler_started = False
+_sampler_lock = threading.Lock()
+
+
+def _ensure_sampler() -> None:
+    """CPU'yu 2 sn aralıkla örnekler; kararlar anlık sıçramalara değil ~10 sn ortalamasına dayanır."""
+    global _sampler_started
+    with _sampler_lock:
+        if _sampler_started:
+            return
+        _sampler_started = True
+    psutil.cpu_percent(interval=None)
+
+    def loop() -> None:
+        while True:
+            time.sleep(2)
+            _cpu_samples.append(psutil.cpu_percent(interval=None))
+
+    threading.Thread(target=loop, daemon=True, name="byhkn-cpu").start()
+
+
+def cpu_percent_avg() -> float:
+    _ensure_sampler()
+    if not _cpu_samples:
+        return 0.0
+    return round(sum(_cpu_samples) / len(_cpu_samples), 1)
+
+
 def host_resources() -> HostResources:
     s = get_settings()
     vm = psutil.virtual_memory()
@@ -44,7 +76,7 @@ def host_resources() -> HostResources:
         load = 0.0
     return HostResources(
         cpu_count=psutil.cpu_count() or 1,
-        cpu_percent=psutil.cpu_percent(interval=None),
+        cpu_percent=cpu_percent_avg(),
         ram_total_mb=vm.total // 2**20,
         ram_available_mb=vm.available // 2**20,
         disk_total_gb=round(du.total / 2**30, 1),
@@ -101,7 +133,8 @@ def can_start(ram_mb: int, cpus: float, running: list[tuple[int, float]], res: H
     if res.disk_free_gb < s.min_free_disk_gb_per_device:
         return deny(f"Yetersiz disk: en az {s.min_free_disk_gb_per_device} GB boş alan gerekli, {res.disk_free_gb} GB var.")
     if res.cpu_percent > 92:
-        return deny(f"Sunucu CPU kullanımı çok yüksek (%{res.cpu_percent}). Yük azalınca tekrar deneyin.")
+        return deny(f"Sunucu CPU kullanımı son 10 sn ortalamasında çok yüksek (%{res.cpu_percent}). "
+                    "Önyüklenen cihazlar bitince tekrar deneyin.")
     return CapacityDecision(True, "Kaynak yeterli.", need_ram, avail_ram, cpus, round(avail_cpu, 2), est)
 
 

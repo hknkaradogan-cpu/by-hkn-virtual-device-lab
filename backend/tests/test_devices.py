@@ -104,7 +104,8 @@ def test_screen_websocket(client):
     client.post(f"/api/devices/{d['id']}/start")
     wait_status(client, d["id"], "running")
     token = client.headers["Authorization"].split()[1]
-    with client.websocket_connect(f"/ws/screen/{d['id']}?token={token}&mode=grid") as ws:
+    with client.websocket_connect(f"/ws/screen/{d['id']}?mode=grid") as ws:
+        ws.send_json({"token": token})
         meta = ws.receive_json()
         assert meta["simulated"] is True
         frame = ws.receive_bytes()
@@ -116,5 +117,6 @@ def test_screen_websocket_requires_token(client):
     from starlette.websockets import WebSocketDisconnect
 
     with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("/ws/screen/1?token=bad") as ws:
+        with client.websocket_connect("/ws/screen/1") as ws:
+            ws.send_json({"token": "bad"})
             ws.receive_json()

@@ -40,12 +40,24 @@ def _auth(token: str) -> bool:
             return False
 
 
+async def _accept_authed(ws: WebSocket) -> bool:
+    """Bağlantıyı kabul eder; ilk mesaj {"token": "..."} olmalı (belirteç URL/loglarda görünmez)."""
+    await ws.accept()
+    try:
+        msg = await asyncio.wait_for(ws.receive_json(), timeout=5)
+    except Exception:  # noqa: BLE001
+        await ws.close(code=4401)
+        return False
+    if not isinstance(msg, dict) or not _auth(str(msg.get("token", ""))):
+        await ws.close(code=4401)
+        return False
+    return True
+
+
 @router.websocket("/ws/events")
 async def events_ws(ws: WebSocket):
-    if not _auth(ws.query_params.get("token", "")):
-        await ws.close(code=4401)
+    if not await _accept_authed(ws):
         return
-    await ws.accept()
     q = bus.subscribe()
     try:
         while True:
@@ -87,8 +99,7 @@ def stream_params(mode: str, active: int, cpu: float) -> tuple[int, int, float]:
 @router.websocket("/ws/screen/{device_id}")
 async def screen_ws(ws: WebSocket, device_id: int):
     global _active
-    if not _auth(ws.query_params.get("token", "")):
-        await ws.close(code=4401)
+    if not await _accept_authed(ws):
         return
     mode = "focus" if ws.query_params.get("mode") == "focus" else "grid"
     with _active_lock:
@@ -97,7 +108,6 @@ async def screen_ws(ws: WebSocket, device_id: int):
         else:
             full = False
             _active += 1
-    await ws.accept()
     if full:
         await ws.send_json({"type": "error", "message": f"Eşzamanlı ekran akışı sınırına ulaşıldı "
                                                        f"({get_settings().stream_max_active}). Sayfa başına daha az cihaz gösterin."})

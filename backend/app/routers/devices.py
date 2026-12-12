@@ -143,8 +143,7 @@ def bulk_create(body: BulkIn, request: Request, db: Session = Depends(get_db), _
         created.append(d)
     db.commit()
     audit(db, request, "toplu_cihaz_olustur", prefix, f"{body.count} profil")
-    return {"created": len(created), "note": "Profiller oluşturuldu. Profil oluşturmak kaynak tüketmez; "
-                                              "cihazlar yalnızca başlatıldığında kaynak kullanır."}
+    return {"created": len(created), "note": "Profil oluşturmak kaynak tüketmez; cihazlar yalnızca başlatıldığında kaynak kullanır."}
 
 
 @router.patch("/devices/{did}")
