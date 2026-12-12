@@ -128,3 +128,44 @@ def test_arm_only_apk_warning(tmp_path):
         z.writestr("lib/arm64-v8a/libgame.so", b"\x7fELF")
     notes = " ".join(inspect_apk(p)["risk_notes"])
     assert "ARM" in notes and "native bridge" in notes
+
+
+def test_initial_password_file_given_to_data_dir_owner(monkeypatch, tmp_path):
+    """Root olarak çalışan konteyner dosyayı data klasörünün sahibine devretmeli (0600 kalarak)."""
+    import os
+    import stat
+    from types import SimpleNamespace
+
+    from app import security
+
+    f = tmp_path / "initial-admin-password.txt"
+    f.write_text("x")
+    f.chmod(0o600)
+    real_stat = os.stat
+    calls = []
+
+    def fake_stat(p, *a, **k):
+        r = real_stat(p, *a, **k)
+        if os.fspath(p) == os.fspath(f):  # dosya "root"a ait gibi davran
+            return SimpleNamespace(st_uid=0, st_gid=0, st_mode=r.st_mode)
+        return SimpleNamespace(st_uid=1000, st_gid=1000, st_mode=r.st_mode)
+
+    monkeypatch.setattr(security.Path, "stat", lambda self, *a, **k: fake_stat(self))
+    monkeypatch.setattr(security.os, "chown", lambda p, u, g: calls.append((os.fspath(p), u, g)), raising=False)
+    security.give_to_data_dir_owner(f)
+    assert calls == [(os.fspath(f), 1000, 1000)]
+    assert stat.S_IMODE(real_stat(f).st_mode) == 0o600 or os.name == "nt"
+
+
+def test_initial_password_file_chown_failure_is_ignored(monkeypatch, tmp_path):
+    from app import security
+
+    f = tmp_path / "p.txt"
+    f.write_text("x")
+
+    def boom(*a):
+        raise PermissionError
+
+    monkeypatch.setattr(security.os, "chown", boom, raising=False)
+    monkeypatch.setattr(security.Path, "stat", lambda self, *a, **k: type("S", (), {"st_uid": 1 if self == f else 2, "st_gid": 1})())
+    security.give_to_data_dir_owner(f)  # hata fırlatmamalı

@@ -21,6 +21,9 @@ Paneli Windows'tan, telefonunuzdan veya tabletinizden tarayıcıyla açabilirsin
 - Windows 11 (64 bit), **en az 16 GB RAM önerilir** (8 GB ile yalnızca 1–2 cihaz)
 - En az 40 GB boş disk
 - BIOS'ta **sanallaştırma açık** olmalı (Görev Yöneticisi → Performans → CPU → "Sanallaştırma: Etkin")
+  - Kapalıysa `wsl --install` şu hatayı verir: `HCS_E_HYPERV_NOT_INSTALLED`. Yeniden başlatmak çözmez; BIOS'ta açmanız gerekir.
+  - HP iş bilgisayarları (ProDesk/EliteDesk): açılışta **F10** → **Security → System Security → Virtualization Technology (VTx) = Enable** → F10 → File → Save Changes and Exit.
+- Kurulum sırasında parola iki kez eşleşmezse ve kurulum yarıda kalırsa kullanıcı oluşmaz. Çözüm: [SORUN-GIDERME.md](SORUN-GIDERME.md) → "Kurulum".
 
 ### 2. WSL2 ve Ubuntu'yu kurun
 1. Başlat menüsüne **PowerShell** yazın → sağ tık → **Yönetici olarak çalıştır**.
@@ -38,8 +41,16 @@ Not Defteri'ni açın, aşağıdakini yazın ve `C:\Users\KULLANICI_ADINIZ\.wslc
 memory=12GB
 processors=6
 swap=4GB
+vmIdleTimeout=-1
+
+[general]
+instanceIdleTimeout=-1
 ```
-> 16 GB RAM'li bilgisayarda `memory=12GB` makuldür. Windows'a en az 4 GB bırakın.
+> 16 GB RAM'li bilgisayarda `memory=10GB`–`12GB` makuldür. Windows'a en az 4 GB bırakın. `processors` değerini işlemcinizin çekirdek sayısından büyük yazmayın.
+>
+> **`instanceIdleTimeout=-1` / `vmIdleTimeout=-1` önemlidir:** Bunlar olmadan WSL, açık Ubuntu penceresi kalmayınca Ubuntu'yu birkaç saniye içinde kapatır; panel ve çalışan cihazlar da onunla birlikte kapanır (tarayıcıda `502` görürsünüz).
+>
+> **Windows 10 (22H2, 19045)** de aynı adımlarla çalışır; ilk gerçek doğrulama Windows 10 Pro'da yapıldı (bkz. [TEST-RAPORU.md](TEST-RAPORU.md)).
 
 ### 4. Android için özel çekirdeği kurun
 [WSL2.md](WSL2.md) dosyasındaki **"Özel çekirdek"** bölümünü uygulayın. (Yaklaşık 30–60 dakika sürer, bir kez yapılır.)

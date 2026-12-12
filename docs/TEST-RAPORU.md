@@ -7,16 +7,16 @@
 
 | Kontrol | Sonuç | Açıklama |
 |---|---|---|
-| Backend birim + API testleri | ✅ **37/37 geçti** | `cd backend && pytest -q` |
+| Backend birim + API testleri | ✅ **39/39 geçti** (13.12.2026) | `cd backend && pytest -q` |
 | Kod kalite kontrolü (ruff E/F/W) | ✅ Temiz | |
 | Panel TypeScript + üretim derlemesi | ✅ Hatasız | `npm run build` |
 | Panel uçtan uca tarayıcı testi | ✅ Geçti (simülasyon modunda) | Ayrıntı aşağıda |
 | `docker compose config` | ✅ Geçerli | |
 | Kabuk betikleri sözdizimi | ✅ Geçerli | `bash -n scripts/*.sh` |
 | Uyumluluk kontrolü (`check-host.sh`) | ✅ Doğru çalıştı | Ortamda binder olmadığını **doğru tespit etti** ve başarısız döndü |
-| Docker imajı derleme | ⛔ **Yapılamadı** | Geliştirme ortamından Docker Hub erişimi engelli |
-| **Gerçek Android (Redroid) önyüklemesi** | ⛔ **Yapılamadı** | Ortam çekirdeğinde `CONFIG_ANDROID_BINDER_IPC` kapalı; Redroid çalışamaz |
-| **Gerçek kapasite testi** | ⛔ **Yapılamadı** | Aynı neden |
+| Docker imajı derleme | ✅ Geçti (13.12.2026, gerçek makine) | `docker compose up -d --build` |
+| **Gerçek Android (Redroid) önyüklemesi** | ✅ **Geçti** (13.12.2026) | `verify-real-device.sh`: Android 13, 76 sn, ekran görüntüsü + ADB. Ayrıntı: "Gerçek donanım doğrulaması" |
+| **Gerçek kapasite testi** | ✅ **Geçti** (13.12.2026) | 3 eşzamanlı cihaz kararlı; 4. cihaz RAM koruması ile reddedildi |
 
 > **Simülasyon ≠ gerçek cihaz.** Aşağıdaki API ve panel testleri `BYHKN_RUNTIME=simulated` ile çalıştı. Bu, iş mantığını (yetki, kapasite, izolasyon, test akışı, rapor) doğrular; Android'in gerçekten açıldığını **doğrulamaz**. Gerçek doğrulama binder destekli sunucuda `scripts/verify-real-device.sh` ile yapılmalıdır.
 
@@ -67,4 +67,35 @@ Ardından panelden **Gerçek kapasite testi** çalıştırıp sonucu bu dosyaya 
 
 | Sunucu | Android | Cihaz RAM/CPU | Kararlı eşzamanlı cihaz | Ort. açılış |
 |---|---|---|---|---|
-| _(doldurulacak)_ | | | | |
+| HP ProDesk 600 G1 SFF · i5-4590 (4 çekirdek) · 16 GB RAM (WSL'e 10 GB) · Windows 10 Pro 22H2 + WSL2, çekirdek `6.18.40.1-byhkn-android` | 13.0.0 | 2048 MB / 1 CPU | **3** | **34,0 sn** (36,3 / 26,5 / 39,3) |
+
+## Gerçek donanım doğrulaması (13.12.2026)
+
+İlk gerçek doğrulama, yukarıdaki tablodaki ev bilgisayarında yapıldı. Simülasyon modu **kullanılmadı** (`/api/system/health` → `"simulated": false`).
+
+**`check-host.sh`:** ✓ (binder için `!` uyarısı: binderfs var, `/dev/binder` yok, bu düzende Redroid çalıştı)
+
+**`verify-real-device.sh`:**
+| Adım | Sonuç |
+|---|---|
+| Uyumluluk (API) | ✓ Linux, x86_64, cgroup v2, ADB 1.0.41, Docker 29.10.2 · binderfs `!` |
+| Android 13 cihazı oluştur + başlat | ✓ **76 sn**'de önyüklendi (imaj indirme dahil) |
+| Ekran görüntüsü | ✓ 720×1280 PNG; durum çubuğu ve gezinme tuşları görünür (gözle kontrol edildi) |
+| ADB: tuş gönderme, paket listesi | ✓ |
+| Sonuç | **"SONUÇ: GERÇEK Android cihazı başlatıldı, kontrol edildi ve kapatılıyor. ✓"** |
+
+**Gerçek kapasite testi** (panel API'si `POST /api/system/capacity-tests`, en fazla 6 cihaz, 2048 MB / 1 CPU):
+| Cihaz | Önyükleme | Boş RAM | CPU | Yük (1 dk) |
+|---|---|---|---|---|
+| 1 | 36,3 sn | 8453 MB | %30,6 | 2,91 |
+| 2 | 26,5 sn | 7638 MB | %38,9 | 4,13 |
+| 3 | 39,3 sn | 6948 MB | %32,8 | 5,74 |
+| 4 | — | — | — | — |
+
+4. cihaz **güvenlik nedeniyle başlatılmadı**: "Yetersiz RAM: bu cihaz için 2398 MB gerekli, güvenle kullanılabilir 707 MB var (ana sisteme 2048 MB ayrıldı)". Bu, çalışan cihazlara ayrılan RAM'e göre yapılan bir hesaptır, ölçülen boş RAM'e göre değil. Tahmin (3) ile ölçüm (3) aynı çıktı.
+
+### Bu kurulumda bulunan ve düzeltilen hatalar
+1. **Ubuntu penceresi kapanınca panel kapanıyordu.** WSL boşta kalan dağıtımı kapatıyor, tarayıcıda `502` görünüyordu. `.wslconfig` içine `vmIdleTimeout=-1` ve `[general] instanceIdleTimeout=-1` eklendi; hiçbir pencere açık değilken 90 sn çalışmaya devam ettiği doğrulandı. Belgeler güncellendi.
+2. **Özel çekirdekte Docker açılmıyordu** (`Extension addrtype ... missing kernel module`). `make modules_install` + açılışta yüklenen modül listesi eklendi (docs/WSL2.md adım 5).
+3. **`data/initial-admin-password.txt` ana makine kullanıcısı tarafından okunamıyordu.** Konteyner root olarak `0600` izniyle yazıyordu; artık dosya `data/` klasörünün sahibine devrediliyor (izin `0600` kalıyor). Birim testi eklendi.
+4. **`verify-real-device.sh` geride cihaz kaydı bırakıyordu.** Silme işlemi sabit 15 sn bekledikten sonra yapılıyordu; cihaz hâlâ "stopping" durumundaysa `409` dönüyordu. Artık cihaz durana kadar yeniden deneniyor.

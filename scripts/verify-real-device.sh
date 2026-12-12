@@ -26,7 +26,15 @@ NAME="dogrulama-$(date +%s)"
 echo "2) Cihaz oluşturuluyor: $NAME (Android $VER)"
 ID=$(curl -fsS -X POST -H "$H" -H 'Content-Type: application/json' "$BASE/api/devices" \
   --data "{\"name\":\"$NAME\",\"android_version\":\"$VER\",\"ram_mb\":2048,\"cpus\":2}" | j 'd["id"]')
-cleanup(){ curl -fsS -X POST -H "$H" "$BASE/api/devices/$ID/stop" >/dev/null 2>&1 || true; sleep 15; curl -fsS -X DELETE -H "$H" "$BASE/api/devices/$ID" >/dev/null 2>&1 || true; }
+cleanup(){
+  curl -fsS -X POST -H "$H" "$BASE/api/devices/$ID/stop" >/dev/null 2>&1 || true
+  # Cihaz durana kadar bekle; "stopping" durumunda silme 409 döner ve geride kayıt kalır.
+  for _ in $(seq 1 60); do
+    curl -fsS -X DELETE -H "$H" "$BASE/api/devices/$ID" >/dev/null 2>&1 && { echo "   ✓ Doğrulama cihazı silindi"; return; }
+    sleep 3
+  done
+  echo "   ! Doğrulama cihazı ($NAME) silinemedi; panelden elle silin."
+}
 trap cleanup EXIT
 
 echo "3) Başlatılıyor (ilk seferde imaj indirileceği için birkaç dakika sürebilir)"

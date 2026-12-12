@@ -3,13 +3,21 @@
 Önce her zaman: `./scripts/check-host.sh` ve panelde **Sistem & Kapasite** sayfası.
 API kayıtları: `docker compose logs -f api` · Cihaz konteyneri kayıtları: `docker logs byhkn-dev-<ID>`
 
+## Kurulum (WSL2)
+| Belirti | Çözüm |
+|---|---|
+| `wsl --install`: `HCS_E_HYPERV_NOT_INSTALLED` / "Sanallaştırma etkinleştirilmediği için" | BIOS'ta sanallaştırmayı açın (Intel: VT-x/VTx, AMD: SVM). Yeniden başlatmak tek başına çözmez. HP: F10 → Security → System Security |
+| Ubuntu ilk kurulumunda parolalar eşleşmedi, kurulum yarıda kaldı (`id: ... no such user`) | PowerShell: `wsl -d Ubuntu-24.04 -u root useradd -m -s /bin/bash -G sudo KULLANICI`, sonra `wsl -d Ubuntu-24.04 -u root passwd KULLANICI`. `/etc/wsl.conf` içine `[user]` altına `default=KULLANICI` yazıp `wsl --shutdown` |
+| Docker açılmıyor: `Extension addrtype revision 0 not supported, missing kernel module?` | Özel çekirdeğin modülleri kurulmamış/yüklenmemiş: [WSL2.md](WSL2.md) adım 5 (`make modules_install` + `/etc/modules-load.d/byhkn-docker.conf`), sonra `sudo systemctl restart docker` |
+
 ## Panel açılmıyor
 | Belirti | Çözüm |
 |---|---|
 | `localhost:8080` yanıt vermiyor | `docker compose ps` — iki servis `running` olmalı. Değilse `docker compose logs web api` |
 | "Sunucuya bağlanılamadı" | API çökmüş olabilir: `docker compose restart api` |
-| Parolayı bilmiyorum | `cat data/initial-admin-password.txt`. Dosya yoksa ve parolayı unuttuysanız: `./scripts/stop.sh`, `.env` içinde `BYHKN_ADMIN_PASSWORD` ayarlayın, `data/byhkn.db` dosyasını **yedekleyip** silin (tüm kayıtlar sıfırlanır) |
+| Parolayı bilmiyorum | `cat data/initial-admin-password.txt` ("Permission denied" alırsanız eski sürümdür: `sudo cat data/initial-admin-password.txt`). Dosya yoksa ve parolayı unuttuysanız: `./scripts/stop.sh`, `.env` içinde `BYHKN_ADMIN_PASSWORD` ayarlayın, `data/byhkn.db` dosyasını **yedekleyip** silin (tüm kayıtlar sıfırlanır) |
 | "Çok fazla hatalı deneme" | 15 dakika bekleyin (giriş kilidi) |
+| WSL2: Ubuntu penceresini kapatınca panel kapanıyor / `502 Bad Gateway` | WSL boşta kalan Ubuntu'yu kapatıyor. `.wslconfig` içinde `[wsl2]` altına `vmIdleTimeout=-1`, `[general]` altına `instanceIdleTimeout=-1` ekleyin, sonra `wsl --shutdown` (bkz. [WINDOWS11.md](WINDOWS11.md) adım 3) |
 
 ## Cihaz başlamıyor
 | Panel mesajı | Anlamı / çözüm |

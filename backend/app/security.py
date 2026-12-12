@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import secrets
 from pathlib import Path
 
@@ -58,6 +59,20 @@ def validate_password_strength(pw: str) -> None:
         raise HTTPException(400, "Bu parola çok yaygın, başka bir parola seçin.")
 
 
+def give_to_data_dir_owner(path: Path) -> None:
+    """Dosyayı data klasörünün sahibine devreder.
+
+    API konteyneri root olarak çalışır; aksi halde 0600 izinli dosyayı ana makinedeki
+    kullanıcı (ör. `cat data/initial-admin-password.txt`) okuyamaz. İzin 0600 kalır.
+    """
+    try:
+        st = path.parent.stat()
+        if hasattr(os, "chown") and (path.stat().st_uid != st.st_uid or path.stat().st_gid != st.st_gid):
+            os.chown(path, st.st_uid, st.st_gid)
+    except (PermissionError, OSError):
+        pass  # root değilsek dosya zaten bizimdir
+
+
 def ensure_admin(db: Session) -> str | None:
     """İlk çalıştırmada yönetici hesabı oluşturur. Üretilen parolayı döndürür."""
     if db.scalar(select(User).limit(1)):
@@ -71,6 +86,7 @@ def ensure_admin(db: Session) -> str | None:
         p = s.data_dir / "initial-admin-password.txt"
         p.write_text(f"Kullanıcı: {s.admin_username}\nParola: {pw}\n(Girişten sonra parolayı değiştirin ve bu dosyayı silin.)\n")
         p.chmod(0o600)
+        give_to_data_dir_owner(p)
     db.add(User(username=s.admin_username, password_hash=hash_password(pw), role="admin"))
     db.commit()
     return generated

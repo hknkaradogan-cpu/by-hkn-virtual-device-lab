@@ -37,8 +37,11 @@ done
 
 echo
 echo "Panel adresi: http://localhost:${port}"
-if [ -f data/initial-admin-password.txt ]; then
+if [ -r data/initial-admin-password.txt ]; then
   echo "İlk giriş bilgileri (data/initial-admin-password.txt):"
   sed 's/^/   /' data/initial-admin-password.txt
+elif [ -f data/initial-admin-password.txt ]; then
+  # Eski sürümler dosyayı root sahipliğinde yazıyordu.
+  echo "İlk giriş bilgileri için: sudo cat data/initial-admin-password.txt"
 fi
 echo "Durdurmak için: ./scripts/stop.sh"

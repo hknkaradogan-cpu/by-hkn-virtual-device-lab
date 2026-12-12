@@ -35,7 +35,34 @@ make olddefconfig
 # 4) Derle (çekirdek sayısına göre 15-60 dk)
 make -j$(nproc)
 
-# 5) Windows tarafına kopyala
+# 5) Modülleri Ubuntu'ya kur (ZORUNLU — Docker ağı bunlara ihtiyaç duyar)
+#    Özel çekirdekte iptables/nat gibi özellikler modül (=m) olarak gelir; Microsoft'un
+#    modül diski bu çekirdekle eşleşmez. Bu adım atlanırsa Docker şu hatayla açılmaz:
+#    "Extension addrtype revision 0 not supported, missing kernel module?"
+sudo make modules_install
+sudo tee /etc/modules-load.d/byhkn-docker.conf >/dev/null <<'EOF'
+overlay
+br_netfilter
+bridge
+veth
+nf_tables
+nf_nat
+nf_conntrack
+ip_tables
+iptable_nat
+iptable_filter
+xt_addrtype
+xt_conntrack
+xt_MASQUERADE
+xt_nat
+nft_chain_nat
+nft_compat
+ip6_tables
+ip6table_nat
+ip6table_filter
+EOF
+
+# 6) Windows tarafına kopyala
 WINUSER=$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r')
 mkdir -p /mnt/c/Users/$WINUSER/wsl-kernel
 cp arch/x86/boot/bzImage /mnt/c/Users/$WINUSER/wsl-kernel/bzImage-byhkn
@@ -50,7 +77,12 @@ cp arch/x86/boot/bzImage /mnt/c/Users/$WINUSER/wsl-kernel/bzImage-byhkn
 memory=12GB
 processors=6
 kernel=C:\\Users\\KULLANICI_ADINIZ\\wsl-kernel\\bzImage-byhkn
+vmIdleTimeout=-1
+
+[general]
+instanceIdleTimeout=-1
 ```
+> `processors` değeri işlemcinizin çekirdek sayısını geçmemeli. Son iki ayar, Ubuntu penceresi kapalıyken de panelin çalışmaya devam etmesini sağlar.
 PowerShell'de:
 ```powershell
 wsl --shutdown
