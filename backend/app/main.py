@@ -1,71 +1,75 @@
-from datetime import datetime, timezone
-from enum import Enum
-from uuid import uuid4
-import os
+from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
 
-app = FastAPI(title="By-Hkn API", version="0.1.0", description="Android test laboratuvarı yönetim API'si")
-origins = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"])
+from .config import get_settings
+from .db import SessionLocal, init_db
+from .routers import auth, crm, devices, system, testing, ws
+from .security import ensure_admin, secret_key
+from .services import devices as dsvc
+from .services.events import bus
 
-class DeviceState(str, Enum):
-    stopped = "stopped"
-    running = "running"
-    error = "error"
-    provisioning = "provisioning"
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("byhkn")
 
-class DeviceCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=48)
-    android_version: str = Field(default="Android 13", max_length=24)
-    resolution: str = Field(default="1080x2400", max_length=24)
-    cpu_limit: int = Field(default=2, ge=1, le=16)
-    memory_mb: int = Field(default=2048, ge=512, le=32768)
 
-class Device(DeviceCreate):
-    id: str
-    state: DeviceState = DeviceState.stopped
-    created_at: datetime
-    runtime_note: str = "Profil kaydı oluşturuldu; Android çalışma ortamına henüz bağlanmadı."
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    s = get_settings()
+    init_db()
+    secret_key()
+    with SessionLocal() as db:
+        pw = ensure_admin(db)
+    if pw:
+        log.warning("İlk yönetici oluşturuldu. Kullanıcı: %s — parola %s dosyasına yazıldı.",
+                    s.admin_username, s.data_dir / "initial-admin-password.txt")
+    if s.is_simulated:
+        log.warning("=" * 70)
+        log.warning("SİMÜLASYON MODU: gerçek Android cihaz ÇALIŞTIRILMAZ. Yalnızca geliştirme içindir.")
+        log.warning("=" * 70)
+    bus.bind_loop(asyncio.get_running_loop())
+    dsvc.recover_on_startup()
+    if app.state.start_reconciler:
+        dsvc.start_reconciler()
+    yield
+    dsvc.stop_reconciler()
 
-devices: dict[str, Device] = {}
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "service": "by-hkn-api", "timestamp": datetime.now(timezone.utc)}
+def create_app(start_reconciler: bool = True) -> FastAPI:
+    s = get_settings()
+    app = FastAPI(title="BY-HKN Virtual Device Lab API", version="1.0.0", lifespan=lifespan,
+                  docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+    app.state.start_reconciler = start_reconciler
+    if s.cors_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in s.cors_origins.split(",")],
+                           allow_credentials=False, allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
 
-@app.get("/api/summary")
-def summary():
-    values = list(devices.values())
-    return {"total": len(values), "running": sum(d.state == DeviceState.running for d in values), "stopped": sum(d.state == DeviceState.stopped for d in values), "errors": sum(d.state == DeviceState.error for d in values), "runtime_connected": False, "runtime_message": "Android host bağlantısı henüz yapılandırılmadı."}
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # noqa: ANN001
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        return resp
 
-@app.get("/api/devices", response_model=list[Device])
-def list_devices():
-    return list(devices.values())
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(_: Request, exc: RequestValidationError):
+        msgs = []
+        for e in exc.errors():
+            loc = ".".join(str(x) for x in e.get("loc", []) if x != "body")
+            msgs.append(f"{loc}: {e.get('msg', '').replace('Value error, ', '')}")
+        return JSONResponse(status_code=422, content={"detail": "Geçersiz veri — " + "; ".join(msgs)})
 
-@app.post("/api/devices", response_model=Device, status_code=201)
-def create_device(payload: DeviceCreate):
-    device = Device(**payload.model_dump(), id=str(uuid4())[:8], created_at=datetime.now(timezone.utc))
-    devices[device.id] = device
-    return device
+    for r in (auth.router, devices.router, system.router, crm.router, testing.router, ws.router):
+        app.include_router(r)
+    return app
 
-@app.post("/api/devices/{device_id}/{action}", response_model=Device)
-def device_action(device_id: str, action: str):
-    device = devices.get(device_id)
-    if not device:
-        raise HTTPException(status_code=404, detail="Cihaz profili bulunamadı.")
-    if action not in {"start", "stop", "restart"}:
-        raise HTTPException(status_code=400, detail="Geçersiz işlem.")
-    if action in {"start", "restart"}:
-        raise HTTPException(status_code=503, detail="Android çalışma katmanı henüz bağlanmadı. Profil şu anda başlatılamaz.")
-    devices[device_id] = device.model_copy(update={"state": DeviceState.stopped, "runtime_note": "Durduruldu; gerçek runtime bağlantısı henüz yok."})
-    return devices[device_id]
 
-@app.delete("/api/devices/{device_id}")
-def delete_device(device_id: str):
-    if device_id not in devices:
-        raise HTTPException(status_code=404, detail="Cihaz profili bulunamadı.")
-    del devices[device_id]
-    return {"deleted": True, "id": device_id}
+app = create_app()
