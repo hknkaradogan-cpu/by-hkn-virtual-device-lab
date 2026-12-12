@@ -19,6 +19,8 @@ export default function SystemPage() {
   const [tests, , reload] = usePoll<CapacityTest[]>("/api/system/capacity-tests", 5000);
   const [ct, setCt] = useState({ max_devices: 5, android_version: "13.0.0", ram_mb: 2048, cpus: 1, max_boot_seconds: 180 });
 
+  const [versions, setVersions] = useState<string[]>(["13.0.0"]);
+  useEffect(() => { api<{ android_versions: string[] }>("/api/system/config").then((c) => setVersions(c.android_versions)).catch(() => {}); }, []);
   const check = () => api<HostCheck>("/api/system/host-check").then(setHc).catch((e) => toast(errText(e), "err"));
   useEffect(() => { check(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api<Plan>(`/api/system/capacity?ram_mb=${ram}&cpus=${cpu}`).then(setPlan).catch(() => {}); }, [ram, cpu]);
@@ -86,7 +88,7 @@ export default function SystemPage() {
       <Panel title="Gerçek kapasite testi" sub="Geçici cihazları tek tek başlatır; her adımda açılış süresini, boş RAM'i ve CPU'yu ölçer. Hata, kaynak sınırı veya yavaşlama olunca durur ve geçici cihazları siler.">
         <div className="grid-form">
           <Field label="Azami cihaz"><input type="number" min={1} max={200} value={ct.max_devices} onChange={(e) => setCt({ ...ct, max_devices: Number(e.target.value) })} /></Field>
-          <Field label="Android"><select value={ct.android_version} onChange={(e) => setCt({ ...ct, android_version: e.target.value })}>{["11.0.0", "12.0.0", "13.0.0", "14.0.0"].map((v) => <option key={v}>{v}</option>)}</select></Field>
+          <Field label="Android"><select value={ct.android_version} onChange={(e) => setCt({ ...ct, android_version: e.target.value })}>{versions.map((v) => <option key={v}>{v}</option>)}</select></Field>
           <Field label="RAM (MB)"><input type="number" step={256} value={ct.ram_mb} onChange={(e) => setCt({ ...ct, ram_mb: Number(e.target.value) })} /></Field>
           <Field label="CPU"><input type="number" step={0.5} value={ct.cpus} onChange={(e) => setCt({ ...ct, cpus: Number(e.target.value) })} /></Field>
           <Field label="Azami açılış (sn)"><input type="number" value={ct.max_boot_seconds} onChange={(e) => setCt({ ...ct, max_boot_seconds: Number(e.target.value) })} /></Field>

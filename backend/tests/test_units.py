@@ -97,3 +97,34 @@ def test_validate_steps():
     with pytest.raises(ValueError):
         validate_steps([{"type": "wait", "seconds": 9999}])
     assert validate_steps([{"type": "tap", "x": 1, "y": 2}])
+
+
+def test_binderfs_with_empty_devices_fails(monkeypatch):
+    from app.services import hostcheck
+
+    monkeypatch.setattr(hostcheck.os.path, "exists", lambda p: False)
+    monkeypatch.setattr(hostcheck, "_kernel_config", lambda: {"CONFIG_ANDROID_BINDER_IPC": "y", "CONFIG_ANDROID_BINDER_DEVICES": '""'})
+
+    class FakePath:
+        def __init__(self, *_):
+            pass
+
+        def read_text(self):
+            return "nodev\tbinder\n"
+
+    monkeypatch.setattr(hostcheck, "Path", FakePath)
+    assert hostcheck._binder_check().status == "fail"
+
+
+def test_arm_only_apk_warning(tmp_path):
+    import zipfile
+
+    from app.services.apk import inspect_apk
+
+    p = tmp_path / "oyun.apk"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("AndroidManifest.xml", b"x")
+        z.writestr("classes.dex", b"dex")
+        z.writestr("lib/arm64-v8a/libgame.so", b"\x7fELF")
+    notes = " ".join(inspect_apk(p)["risk_notes"])
+    assert "ARM" in notes and "native bridge" in notes

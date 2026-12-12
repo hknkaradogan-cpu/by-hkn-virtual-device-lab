@@ -13,8 +13,14 @@ echo "Çekirdek: $(uname -r)  Mimari: $(uname -m)"
 case "$(uname -m)" in x86_64|aarch64) pass "Mimari destekleniyor";; *) bad "Mimari desteklenmiyor: $(uname -m)";; esac
 if grep -qiE "microsoft|wsl" /proc/version 2>/dev/null; then wrn "WSL2 algılandı" "Varsayılan WSL çekirdeğinde binder YOKTUR. docs/WSL2.md'deki özel çekirdek adımları gerekir."; fi
 
-if [ -e /dev/binder ] || [ -e /dev/binderfs/binder ] || grep -q binder /proc/filesystems 2>/dev/null; then
-  pass "Android Binder çekirdek desteği mevcut"
+if [ -e /dev/binder ] || [ -e /dev/binderfs/binder ]; then
+  pass "Android Binder aygıtı mevcut"
+elif grep -q binder /proc/filesystems 2>/dev/null; then
+  if zcat /proc/config.gz 2>/dev/null | grep -q '^CONFIG_ANDROID_BINDER_DEVICES=""'; then
+    bad 'binderfs var ama CONFIG_ANDROID_BINDER_DEVICES="" (Redroid açılmaz)' "Farklı çekirdek kullanın veya binder,hwbinder,vndbinder ile derleyin."
+  else
+    wrn "binderfs mevcut (/dev/binder yok)" "Çoğu sistemde çalışır; kesin sonuç: ./scripts/verify-real-device.sh"
+  fi
 elif lsmod 2>/dev/null | grep -q binder_linux; then
   pass "binder_linux modülü yüklü"
 elif modinfo binder_linux >/dev/null 2>&1; then

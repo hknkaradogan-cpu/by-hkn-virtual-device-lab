@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     runtime: str = "redroid"
     docker_network: str = "byhkn-devices"
     redroid_image_template: str = "redroid/redroid:{version}-latest"
-    android_versions: str = "11.0.0,12.0.0,13.0.0,14.0.0"
+    android_versions: str = "11.0.0,12.0.0,13.0.0,14.0.0,15.0.0"
     container_prefix: str = "byhkn-dev-"
     boot_timeout_seconds: int = 240
     adb_path: str = "adb"

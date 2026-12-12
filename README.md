@@ -1,38 +1,91 @@
-# By-Hkn — Android Virtual Device Lab
+# BY-HKN Virtual Device Lab
 
-Android uygulama ve oyunlarını kontrollü sanal cihazlarda test etmek için laboratuvar yönetim sistemi.
+Kendi bilgisayarınızda veya Linux sunucunuzda **gerçek Android sanal cihazları** (Redroid konteynerleri) oluşturan, başlatan, ekranlarını tek panelde gösteren ve uygulama/oyun testi yapan açık kaynak bir Android test laboratuvarı.
 
-## Durum
+Fiziksel telefon gerekmez. Ücretli API veya bulut zorunluluğu yoktur.
 
-Bu depo ilk geliştirme iskeletidir. Panel ve API başlangıç altyapısı hazırlanmıştır. Henüz gerçek Android sanal cihazlarını başlatan, ekranlarını yayınlayan veya 100 cihazı çalıştırdığı doğrulanmış bir sistem değildir. Bunlar uyumlu Linux sunucu, Android container imajı ve kernel desteği üzerinde entegrasyon ve yük testi gerektirir.
+> **Dürüst durum özeti:** Kod, API, panel ve testler çalışır durumdadır. Gerçek Android önyüklemesi, **binder çekirdek desteği olan** bir Linux sunucuda `scripts/verify-real-device.sh` ile doğrulanmalıdır. Bu sürümün geliştirildiği ortamda binder olmadığı için gerçek cihaz önyüklemesi **burada test edilemedi**. Ayrıntılar: [docs/TEST-RAPORU.md](docs/TEST-RAPORU.md) ve [docs/BILINEN-EKSIKLER.md](docs/BILINEN-EKSIKLER.md).
 
-## Mimari
-- Frontend: React + TypeScript + Vite
-- Backend: Python + FastAPI
-- Çalıştırma: Docker Compose
-- Android katmanı: Uyumlu Linux host üzerinde Redroid/ADB entegrasyonu (henüz etkinleştirilmedi)
+---
 
-## Başlatma
-Docker Desktop (WSL2 backend) veya Linux Docker Engine ve Docker Compose gerekir.
+## Ne yapar?
 
-    docker compose up --build
+| Bölüm | Özellikler |
+|---|---|
+| **Genel Bakış** | Toplam profil, çalışan / kapalı / hatalı cihaz, CPU-RAM-Disk kullanımı, sunucu durumu |
+| **Sanal Cihazlar** | Tek tek veya toplu (100, 200, 500…) profil oluşturma; Android 11–15; çözünürlük, RAM, CPU sınırı; başlat/durdur/yeniden başlat/sil; gruplama; toplu işlem; müşteriye ayırma |
+| **Kapasite koruması** | Kaynak yetmiyorsa başlatmayı **güvenle reddeder**; tahmini kapasite ve **gerçek kapasite testi** |
+| **Canlı Ekranlar** | Izgara görünümü (düşük çözünürlük), tek cihazı büyütme, dokunma/kaydırma/klavye, ekran görüntüsü, ekran kaydı, logcat. Akış sayısı ve kare hızı yüke göre otomatik düşer |
+| **APK & Test Merkezi** | APK yükleme (doğrulamalı), kur/kaldır/başlat, test senaryoları, çok cihazlı uyumluluk testi (farklı Android sürümü/çözünürlük), çökme/ANR tespiti, logcat, ekran görüntüleri |
+| **Müşteri & Raporlar** | Müşteri kayıtları, projeler, iş takibi, hata kayıtları (önem derecesi), **gerçek test kayıtlarından** PDF rapor |
+| **Güvenlik** | Yönetici girişi, bcrypt parola, iptal edilebilir oturumlar, giriş kilidi, API yetkilendirmesi, işlem kayıtları, ADB portu dışarı açılmaz, müşteri verisi ayrımı |
 
-Panel: http://localhost:5173
-API: http://localhost:8000
-API belgeleri: http://localhost:8000/docs
-Sağlık kontrolü: http://localhost:8000/health
+### Önemli: 100 profil ≠ 100 çalışan cihaz
+Profil oluşturmak kaynak harcamaz. Her **çalışan** Android cihaz yaklaşık 1,5–2,5 GB RAM ve önyükleme sırasında yoğun CPU kullanır. Sistem; sunucuya ayrılan pay (varsayılan 2 GB RAM, %15 CPU) korunarak kaç cihazın çalışabileceğini hesaplar ve fazlasını başlatmaz. Gerçek sayıyı **Sistem & Kapasite → Gerçek kapasite testi** ile ölçün. Bkz. [docs/DONANIM.md](docs/DONANIM.md).
 
-WSL2 üzerinde gerçek Android container çalıştırma desteği host kernel ve imaj gereksinimlerine bağlıdır. Önce Linux host uyumluluğu doğrulanmalıdır.
+---
 
-## Güvenlik
-Bu başlangıç sürümünde kimlik doğrulama ve müşteri izolasyonu henüz uygulanmamıştır. Paneli internete açık yayınlamayın. ADB portlarını internete açmayın. APK çalıştırma eklenmeden önce dosya doğrulama, izolasyon, kota ve denetim kayıtları uygulanmalıdır.
+## Hızlı başlangıç (Linux sunucu)
+
+```bash
+git clone https://github.com/hknkaradogan-cpu/by-hkn-virtual-device-lab.git
+cd by-hkn-virtual-device-lab
+sudo ./scripts/install-binder.sh     # Android çekirdek desteği (Ubuntu/Debian)
+./scripts/check-host.sh              # Uyumluluk kontrolü
+./scripts/start.sh                   # TEK KOMUTLA BAŞLAT
+```
+
+Panel: **http://localhost:8080** — ilk giriş parolası `data/initial-admin-password.txt` dosyasındadır.
+
+Durdurmak için: `./scripts/stop.sh`
+
+Gerçek cihaz doğrulaması (önerilir):
+```bash
+BYHKN_PASS='panel-parolaniz' ./scripts/verify-real-device.sh
+```
+
+## Kurulum rehberleri
+
+- 🪟 [Windows 11 kurulumu](docs/WINDOWS11.md) — başlangıç seviyesi, adım adım
+- 🐧 [WSL2 kurulumu ve Android çekirdeği](docs/WSL2.md)
+- 🖥️ [Linux sunucu kurulumu](docs/LINUX.md)
+- 🛠️ [Sorun giderme](docs/SORUN-GIDERME.md)
+- 🧱 [Mimari](docs/MIMARI.md)
+- 💻 [Donanım gereksinimleri ve kapasite](docs/DONANIM.md)
+- 🔐 [Güvenlik](docs/GUVENLIK.md)
+- ✅ [Test raporu](docs/TEST-RAPORU.md)
+- ⚠️ [Bilinen eksikler](docs/BILINEN-EKSIKLER.md)
+
+## Teknolojiler
+
+Linux · Docker · Docker Compose · [Redroid](https://github.com/remote-android/redroid-doc) · ADB · Python FastAPI · SQLAlchemy (SQLite; PostgreSQL desteği) · React + TypeScript (Vite) · WebSocket · Nginx · ReportLab (PDF). Tümü ücretsiz ve açık kaynak.
+
+## Geliştirici notları
+
+```bash
+# Backend (simülasyon modunda — gerçek Android YOK, her şey 'SİMÜLASYON' olarak işaretlenir)
+cd backend && pip install -r requirements-dev.txt
+BYHKN_RUNTIME=simulated uvicorn app.main:app --reload
+pytest -q
+
+# Panel
+cd frontend && npm install && npm run dev   # http://localhost:5173 (API'yi 8000'e yönlendirir)
+```
+
+> Simülasyon modu yalnızca geliştirme içindir. Panelde, ekranlarda, test sonuçlarında ve PDF raporlarda açıkça **SİMÜLASYON** yazar ve başarı oranına katılmaz.
 
 ## Yol haritası
+
 1. [x] Panel ve API iskeleti
-2. [ ] Kalıcı veritabanı ve kimlik doğrulama
-3. [ ] Android host ön kontrolü ve Redroid entegrasyonu
-4. [ ] Cihaz başlat/durdur ve ADB yaşam döngüsü
-5. [ ] Ekran görüntüsü ve canlı yayın
-6. [ ] APK yükleme, kurma ve test senaryoları
-7. [ ] Logcat, hata sınıflandırma ve raporlama
-8. [ ] Kaynak izleme, eşzamanlılık sınırları ve yük testleri
+2. [x] Kalıcı veritabanı ve kimlik doğrulama
+3. [x] Android host ön kontrolü ve Redroid entegrasyonu
+4. [x] Cihaz başlat/durdur ve ADB yaşam döngüsü
+5. [x] Ekran görüntüsü ve canlı yayın
+6. [x] APK yükleme, kurma ve test senaryoları
+7. [x] Logcat, hata sınıflandırma ve raporlama
+8. [x] Kaynak izleme, eşzamanlılık sınırları ve kapasite testi
+9. [ ] Binder destekli sunucuda gerçek önyükleme doğrulaması (`verify-real-device.sh`) — **kullanıcı ortamında yapılacak**
+10. [ ] scrcpy/H.264 ile yüksek FPS akış, ARM native bridge, çoklu sunucu (bkz. bilinen eksikler)
+
+---
+**BY-HKN** · Açık kaynak · Kendi sunucunuzda çalışır

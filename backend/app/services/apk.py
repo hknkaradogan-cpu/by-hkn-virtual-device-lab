@@ -88,6 +88,10 @@ def inspect_apk(path: Path) -> dict:
                 abis = sorted({n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.count("/") >= 2})
                 info["risk_notes"].append(f"Yerel (native) kod içeriyor: {', '.join(abis)}")
                 info["native_abis"] = abis
+                if not any(a.startswith("x86") for a in abis):
+                    info["risk_notes"].append(
+                        "Yalnızca ARM kodu var: x86_64 sunucuda kurulum için 'native bridge' (libndk) gerekir; "
+                        "ARM64 sunucuda doğrudan çalışır. Bkz. docs/BILINEN-EKSIKLER.md")
     except zipfile.BadZipFile:
         pass
     return info

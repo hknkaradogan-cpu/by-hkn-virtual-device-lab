@@ -65,30 +65,43 @@ def _kernel_config() -> dict[str, str]:
 
 
 def _binder_check() -> Check:
-    devs = [p for p in ("/dev/binder", "/dev/binderfs/binder", "/dev/hwbinder") if os.path.exists(p)]
-    try:
-        fs = Path("/proc/filesystems").read_text()
-    except OSError:
-        fs = ""
-    has_binderfs = "binder" in fs
-    cfg = _kernel_config()
-    binder_cfg = cfg.get("CONFIG_ANDROID_BINDER_IPC")
+    """Redroid /dev/binder (veya binderfs içinde binder, hwbinder, vndbinder) bekler.
+
+    Not: Yalnızca binderfs olup CONFIG_ANDROID_BINDER_DEVICES="" ile derlenmiş çekirdeklerde
+    Redroid açılmaz (bkz. redroid-doc #44, #859). Bu durum 'fail' sayılır.
+    """
+    title = "Android Binder çekirdek desteği"
     fix = (
         "Çekirdekte binder desteği gerekiyor. Ubuntu: 'sudo apt install linux-modules-extra-$(uname -r)' ve "
-        "'sudo modprobe binder_linux devices=binder,hwbinder,vndbinder'. WSL2 için docs/WSL2.md içindeki "
-        "özel çekirdek adımlarına bakın."
+        "'sudo ./scripts/install-binder.sh'. WSL2 için docs/WSL2.md içindeki özel çekirdek adımlarına bakın."
     )
-    if devs or has_binderfs:
-        return Check("binder", "Android Binder çekirdek desteği", "ok",
-                     f"Binder bulundu ({', '.join(devs) or 'binderfs'}).")
+    devs = [p for p in ("/dev/binder", "/dev/binderfs/binder", "/dev/hwbinder") if os.path.exists(p)]
+    try:
+        has_binderfs = "binder" in Path("/proc/filesystems").read_text()
+    except OSError:
+        has_binderfs = False
+    cfg = _kernel_config()
+    binder_cfg = cfg.get("CONFIG_ANDROID_BINDER_IPC")
+    devices_cfg = cfg.get("CONFIG_ANDROID_BINDER_DEVICES")
+    if devs:
+        return Check("binder", title, "ok", f"Binder aygıtı bulundu: {', '.join(devs)}.")
+    if has_binderfs:
+        if devices_cfg in ('""', ""):
+            return Check("binder", title, "fail",
+                         'binderfs var ama çekirdek CONFIG_ANDROID_BINDER_DEVICES="" ile derlenmiş; Redroid bu çekirdekte açılmaz.',
+                         'Çekirdeği CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder" ile derleyin veya farklı çekirdek kullanın.')
+        return Check("binder", title, "warn",
+                     "binderfs dosya sistemi mevcut, /dev/binder aygıtı yok. Redroid çoğu dağıtımda bu düzende çalışır; "
+                     "kesin sonuç için scripts/verify-real-device.sh ile gerçek önyükleme testi yapın.",
+                     "Sorun olursa: sudo ./scripts/install-binder.sh")
     if binder_cfg in ("y", "m"):
-        return Check("binder", "Android Binder çekirdek desteği", "warn",
+        return Check("binder", title, "fail",
                      f"Çekirdek binder ile derlenmiş (CONFIG_ANDROID_BINDER_IPC={binder_cfg}) ama modül yüklü değil.",
-                     "sudo modprobe binder_linux devices=binder,hwbinder,vndbinder")
+                     "sudo ./scripts/install-binder.sh")
     detail = "Binder bulunamadı."
     if binder_cfg == "n":
         detail += " Çekirdek yapılandırmasında CONFIG_ANDROID_BINDER_IPC kapalı."
-    return Check("binder", "Android Binder çekirdek desteği", "fail", detail, fix)
+    return Check("binder", title, "fail", detail, fix)
 
 
 def _docker_check() -> Check:
@@ -156,7 +169,6 @@ def run_host_check(include_docker: bool = True) -> HostReport:
         rep.checks.append(Check("wsl", "WSL2 uyarısı", "warn",
                                 "WSL2'nin varsayılan Microsoft çekirdeğinde binder yoktur; özel çekirdek gerekir.",
                                 "docs/WSL2.md"))
-    rep.compatible = all(c.status != "fail" for c in rep.checks) and not any(
-        c.key == "binder" and c.status != "ok" for c in rep.checks
-    )
+    # 'warn' gerçek başlatmayı engellemez; gerçek sonuç önyükleme denemesiyle ölçülür ve hata olarak raporlanır.
+    rep.compatible = all(c.status != "fail" for c in rep.checks)
     return rep

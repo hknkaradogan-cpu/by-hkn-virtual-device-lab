@@ -70,7 +70,7 @@ def host_ok() -> tuple[bool, str]:
     if now - _host_cache[0] < 60:
         return _host_cache[1], _host_cache[2]
     rep = run_host_check()
-    reasons = "; ".join(f"{c.title}: {c.detail}" for c in rep.checks if c.status == "fail" or (c.key == "binder" and c.status != "ok"))
+    reasons = "; ".join(f"{c.title}: {c.detail}" for c in rep.checks if c.status == "fail")
     _host_cache = (now, rep.compatible, reasons)
     return rep.compatible, reasons
 
