@@ -25,6 +25,23 @@ Profil oluşturmak kaynak harcamaz. Her **çalışan** Android cihaz yaklaşık 
 
 ---
 
+## Windows 10/11: yerel Android Emulator (deneysel hazırlık)
+
+Windows'ta WSL2 çekirdeğine Binder eklemek Docker Desktop'ı bozabildiğinden, Windows için ayrı bir Google Android Emulator kurulum betiği eklendi. Bu yöntem WSL çekirdeğini veya Docker ayarlarını değiştirmez.
+
+Yönetici PowerShell'i açıp depo klasöründe çalıştırın:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\scripts\setup-windows-emulator.ps1
+```
+
+İlk çalıştırmada Android Studio kurulumu başlatılır. Android Studio ilk açılışında standart Android SDK kurulumunu tamamlayın; gerekirse betiği tekrar çalıştırın. Betik Android 15 (API 35) x86_64 AVD oluşturup emülatörü açar.
+
+**Önemli sınır:** Bu Windows betiği Google'ın yerel Android sanal cihazını açar ve ADB ile görünmesini sağlar. Mevcut web panelinin Redroid cihaz yaşam döngüsüne henüz bağlanmış değildir; paneldeki cihaz başlat/durdur düğmelerinin bu AVD'yi yönettiği iddia edilmez. Windows-host köprüsü ayrı geliştirme işidir.
+
+---
+
 ## Hızlı başlangıç (Linux sunucu)
 
 ```bash
