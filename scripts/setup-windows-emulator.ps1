@@ -14,9 +14,15 @@ Write-Host "=== BY-HKN | Windows Android Emulator kurulumu ===" -ForegroundColor
 Write-Host "WSL cekirdegine dokunulmayacak. Docker Desktop ayarlari degistirilmeyecek."
 
 # Check hardware virtualization and Windows hypervisor feature.
+# WMI can report VirtualizationFirmwareEnabled incorrectly on some Windows/Hyper-V
+# configurations. Task Manager's CPU > Virtualization status is the user-facing check.
 $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+$computer = Get-CimInstance Win32_ComputerSystem
+Write-Host ("CPU: " + $cpu.Name)
+Write-Host ("WMI VirtualizationFirmwareEnabled: " + $cpu.VirtualizationFirmwareEnabled)
+Write-Host ("Hypervisor present: " + $computer.HypervisorPresent)
 if ($cpu.VirtualizationFirmwareEnabled -ne $true) {
-    throw "BIOS/UEFI sanallastirma kapali gorunuyor. BIOS'ta Intel VT-x veya AMD-V acilmadan emulator hizlandirilamaz."
+    Write-Warning "WMI sanallastirma bilgisini dogrulayamadi. Betik burada durdurulmayacak; Windows Gorev Yoneticisi > Performans > CPU bolumunde Sanallastirma Etkin ise devam edilebilir."
 }
 $feature = Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform
 if ($feature.State -ne "Enabled") {
