@@ -66,7 +66,7 @@ export default function Screens() {
         </div>
       </header>
       <Panel title={`Çalışan cihazlar (${running.length})`}
-        sub="Aynı anda çok sayıda yüksek çözünürlüklü akış sunucuyu yorar. Kare hızı sunucu yüküne göre otomatik düşürülür."
+        sub="Izgara görünümü ve cihaz kontrolü; bilgisayarın yanında dokunmatik telefon ekranından da kullanılabilir."
         right={
           <select value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(0); }}>
             {[4, 8, 12, 16].map((n) => <option key={n} value={n}>Sayfada {n} ekran</option>)}
@@ -99,21 +99,30 @@ function Focus({ d, onClose }: { d: Device; onClose: () => void }) {
   const [recSec, setRecSec] = useState(10);
   const [recording, setRecording] = useState(false);
   const [lastRec, setLastRec] = useState("");
-  const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  const down = useRef<{ x: number; y: number; pointerId: number } | null>(null);
 
   const send = (body: Record<string, unknown>) =>
     api(`/api/devices/${d.id}/input`, { method: "POST", json: body }).catch((e) => toast(errText(e), "err"));
 
-  function norm(e: React.MouseEvent<HTMLImageElement>) {
+  function norm(e: React.PointerEvent<HTMLImageElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
   }
 
-  function onUp(e: React.MouseEvent<HTMLImageElement>) {
+  function onDown(e: React.PointerEvent<HTMLImageElement>) {
+    if (!e.isPrimary) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
     const p = norm(e);
+    down.current = { ...p, pointerId: e.pointerId };
+  }
+
+  function onUp(e: React.PointerEvent<HTMLImageElement>) {
     const s = down.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    e.preventDefault();
+    const p = norm(e);
     down.current = null;
-    if (!s) return;
     const dist = Math.hypot(p.x - s.x, p.y - s.y);
     if (dist < 0.02) send({ kind: "tap", x: p.x, y: p.y });
     else send({ kind: "swipe", x: s.x, y: s.y, x2: p.x, y2: p.y });
@@ -147,8 +156,9 @@ function Focus({ d, onClose }: { d: Device; onClose: () => void }) {
         <div className="focus-layout">
           <div className="focus-screen" style={{ aspectRatio: `${d.width}/${d.height}` }}>
             {src ? (
-              <img src={src} alt={d.name} draggable={false}
-                onMouseDown={(e) => { const p = norm(e); down.current = { ...p, t: Date.now() }; }} onMouseUp={onUp} />
+              <img src={src} alt={d.name} draggable={false} style={{ touchAction: "none" }}
+                onPointerDown={onDown} onPointerUp={onUp}
+                onPointerCancel={() => { down.current = null; }} />
             ) : (
               <div className="screen-wait">{err || "Bağlanıyor…"}</div>
             )}
@@ -156,7 +166,7 @@ function Focus({ d, onClose }: { d: Device; onClose: () => void }) {
           <div className="focus-side">
             <h2>{d.name} {d.simulated && <SimBadge />}</h2>
             <p className="muted">Android {d.android_version.split(".")[0]} · {d.width}×{d.height}</p>
-            <p className="muted small-text">Tıklama = dokunma, sürükleme = kaydırma. Bu pencere seçiliyken Enter/Geri tuşu/oklar cihaza gönderilir.</p>
+            <p className="muted small-text">Ekrana dokun = dokunma, parmağını sürükle = kaydırma. Bilgisayarda fareyle de çalışır. Bu pencere seçiliyken Enter/Geri/ok tuşları cihaza gönderilir.</p>
             <div className="btn-row">
               <button className="secondary small" onClick={() => send({ kind: "key", key: "KEYCODE_BACK" })}>◁ Geri</button>
               <button className="secondary small" onClick={() => send({ kind: "key", key: "KEYCODE_HOME" })}>○ Ana ekran</button>
