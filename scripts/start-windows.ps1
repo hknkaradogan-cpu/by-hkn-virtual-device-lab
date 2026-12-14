@@ -15,8 +15,14 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   throw "Docker komutu bulunamadi. Docker Desktop kurulumunu kontrol edin."
 }
 
-try { docker info *> $null } catch {}
-if ($LASTEXITCODE -ne 0) {
+$DockerReady = $false
+try {
+  docker info *> $null
+  $DockerReady = ($LASTEXITCODE -eq 0)
+} catch {
+  $DockerReady = $false
+}
+if (-not $DockerReady) {
   $Desktop = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
   if (Test-Path $Desktop) {
     Write-Host "Docker Desktop aciliyor..." -ForegroundColor Yellow
@@ -25,8 +31,14 @@ if ($LASTEXITCODE -ne 0) {
   $Ready = $false
   for ($i = 0; $i -lt 90; $i++) {
     Start-Sleep -Seconds 2
-    docker info *> $null
-    if ($LASTEXITCODE -eq 0) { $Ready = $true; break }
+    $ProbeOk = $false
+    try {
+      docker info *> $null
+      $ProbeOk = ($LASTEXITCODE -eq 0)
+    } catch {
+      $ProbeOk = $false
+    }
+    if ($ProbeOk) { $Ready = $true; break }
     Write-Host "." -NoNewline
   }
   Write-Host ""
