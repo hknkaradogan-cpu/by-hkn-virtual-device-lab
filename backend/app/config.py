@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     cors_origins: str = ""  # virgülle ayrılmış; boş = yalnızca aynı köken (nginx arkasında)
 
     # Sanallaştırma çalışma zamanı: "redroid" (gerçek) veya "simulated" (yalnızca geliştirme/test)
-    runtime: str = "redroid"
+    runtime: str = "redroid"  # redroid, host-adb veya simulated
+    adb_server_socket: str = ""  # tcp:host.docker.internal:5037
     docker_network: str = "byhkn-devices"
     redroid_image_template: str = "redroid/redroid:{version}-latest"
     android_versions: str = "11.0.0,12.0.0,13.0.0,14.0.0,15.0.0"
