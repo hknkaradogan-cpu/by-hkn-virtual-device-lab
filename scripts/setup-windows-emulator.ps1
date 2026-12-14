@@ -32,22 +32,20 @@ if ($feature.State -ne "Enabled") {
     exit 0
 }
 
-# Android Studio provides the supported Windows SDK/emulator package.
-if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-    throw "winget bulunamadi. Microsoft App Installer guncellenmeli; Android Studio kurulumu yapilamadi."
+# Android Studio is already installed by the first-run step. Do not try to
+# reinstall it when the command-line tools are missing; install those from SDK Manager.
+$SdkManager = Get-ChildItem (Join-Path $Sdk "cmdline-tools") -Filter "sdkmanager.bat" -Recurse -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $SdkManager) {
+    Write-Host ""
+    Write-Host "Android Studio kurulu; eksik olan SDK Command-line Tools." -ForegroundColor Yellow
+    Write-Host "Android Studio > More Actions > SDK Manager > SDK Tools yolunu ac." -ForegroundColor Yellow
+    Write-Host "'Android SDK Command-line Tools (latest)' secenegini isaretle ve Apply > OK de." -ForegroundColor Yellow
+    Write-Host "Kurulum bitince bu betigi yeniden calistir. Android Studio yeniden kurulmayacak." -ForegroundColor Yellow
+    exit 2
 }
-$studio = Get-Command studio64.exe -ErrorAction SilentlyContinue
-if (-not (Test-Path $SdkManager)) {
-    Write-Host "Android Studio kuruluyor (SDK ve Emulator icin)." -ForegroundColor Cyan
-    winget install --id Google.AndroidStudio --exact --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE -ne 0) { throw "Android Studio kurulumu basarisiz. Hata kodu: $LASTEXITCODE" }
-    Write-Host "Android Studio ilk acilisinda standart SDK kurulumunu tamamla, sonra bu betigi yeniden calistir." -ForegroundColor Yellow
-    exit 0
-}
-
-if (-not (Test-Path $SdkManager)) {
-    throw "sdkmanager bulunamadi: $SdkManager. Android Studio > SDK Manager > SDK Tools icinden Android SDK Command-line Tools (latest), Android Emulator ve Android SDK Platform-Tools secip kur."
-}
+$Cmdline = Split-Path $SdkManager
+$AvdManager = Join-Path $Cmdline "avdmanager.bat"
 
 Write-Host "Android SDK paketleri yukleniyor..." -ForegroundColor Cyan
 & $SdkManager --sdk_root=$Sdk "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64"
