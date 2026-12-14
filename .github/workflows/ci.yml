@@ -1,13 +1,12 @@
-# BY-HKN CI — yalnızca kod değiştiğinde çalışır, ücretsiz dakikaları boşa harcamaz.
-# Not: GitHub sunucularında gerçek Android (Redroid) önyüklemesi TEST EDİLMEZ; burada
-# API/iş mantığı simülasyon çalışma zamanıyla, panel ise derleme ile doğrulanır.
+# BY-HKN CI — kod degisikliklerinde otomatik dogrulama.
+# Gercek Redroid/Android acilisi GitHub sunucusunda test edilmez.
 name: CI
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "frontend/**", "docker-compose.yml", ".github/workflows/ci.yml"]
+    paths: ["backend/**", "frontend/**", "scripts/**", "docker-compose.yml", ".github/workflows/ci.yml"]
   pull_request:
-    paths: ["backend/**", "frontend/**", "docker-compose.yml"]
+    paths: ["backend/**", "frontend/**", "scripts/**", "docker-compose.yml", ".github/workflows/ci.yml"]
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -29,6 +28,23 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: cd frontend && npm ci && npm run build
+  windows-scripts:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows PowerShell launchers
+        shell: powershell
+        run: |
+          $files = @("scripts/start-windows.ps1", "scripts/stop-windows.ps1")
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Error
+            }
+          }
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 5
