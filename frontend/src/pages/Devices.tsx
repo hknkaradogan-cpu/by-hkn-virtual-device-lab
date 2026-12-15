@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import type { Customer, Device, Group } from "../types";
-import { Empty, Field, Panel, SimBadge, StateBadge, errText, useDevices, useToast } from "../ui";
+import type { Customer, Device, Group, Stats } from "../types";
+import { Empty, Field, Meter, Panel, SimBadge, StateBadge, errText, useDevices, usePoll, useToast } from "../ui";
 
 const RES = [
   { label: "720 × 1280 (HD)", w: 720, h: 1280, dpi: 320 },
@@ -15,6 +15,7 @@ const PAGE = 50;
 export default function Devices() {
   const toast = useToast();
   const [devices, refresh] = useDevices();
+  const [hostStats, hostErr] = usePoll<Stats>("/api/system/stats", 5000);
   const [groups, setGroups] = useState<Group[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [versions, setVersions] = useState<string[]>(["13.0.0"]);
@@ -139,7 +140,23 @@ export default function Devices() {
         </div>
       </header>
 
-      <Panel title="Yeni cihaz profili" sub="Adet 1'den büyükse ad önek olarak kullanılır (ör. test-001, test-002…).">
+      <Panel title="Bilgisayarın canlı kapasitesi" sub="CPU, RAM ve disk bilgileri 5 saniyede bir yenilenir.">
+        {hostStats ? (
+          <>
+            <div className="meters">
+              <Meter label="CPU" percent={hostStats.host.cpu_percent} text={`${hostStats.host.cpu_count} çekirdek · kullanım %${hostStats.host.cpu_percent}`} />
+              <Meter label="RAM" percent={hostStats.host.ram_used_percent} text={`${(hostStats.host.ram_available_mb / 1024).toFixed(1)} GB boş / ${(hostStats.host.ram_total_mb / 1024).toFixed(1)} GB`} />
+              <Meter label="Disk" percent={hostStats.host.disk_used_percent} text={`${hostStats.host.disk_free_gb} GB boş / ${hostStats.host.disk_total_gb} GB`} />
+            </div>
+            <p className={hostStats.server.compatible || hostStats.server.simulated ? "muted" : "msg error"}>
+              Sunucu: <b>{hostStats.server.status}</b>{hostStats.server.reason ? ` — ${hostStats.server.reason}` : ""}
+              {" · "}Tahmini kapasite: {hostStats.capacity_estimate_default} eşzamanlı cihaz (2 GB / 1 CPU profili).
+            </p>
+          </>
+        ) : <p className="muted">{hostErr || "Donanım bilgileri alınıyor…"}</p>}
+      </Panel>
+
+      <Panel title="+ Android Ekle" sub="Adet 1'den büyükse ad önek olarak kullanılır (ör. test-001, test-002…).">
         <form className="grid-form" onSubmit={create}>
           <Field label="Ad / önek"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="ör. oyun-test" maxLength={60} /></Field>
           <Field label="Adet"><input type="number" min={1} max={500} value={count} onChange={(e) => setCount(Number(e.target.value))} /></Field>
@@ -169,7 +186,7 @@ export default function Devices() {
               {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </Field>
-          <button disabled={busy}>{busy ? "Oluşturuluyor…" : count > 1 ? `+ ${count} profil oluştur` : "+ Profil oluştur"}</button>
+          <button disabled={busy}>{busy ? "Oluşturuluyor…" : count > 1 ? `+ ${count} Android profili ekle` : "+ Android profili ekle"}</button>
         </form>
         <div className="inline-row">
           <input placeholder="Yeni grup adı" value={newGroup} onChange={(e) => setNewGroup(e.target.value)} />

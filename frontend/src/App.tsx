@@ -10,6 +10,7 @@ import Customers from "./pages/Customers";
 import SystemPage from "./pages/System";
 import AuditPage from "./pages/Audit";
 import Settings from "./pages/Settings";
+import Demo from "./pages/Demo";
 
 const NAV = [
   { key: "genel", label: "Genel Bakış", icon: "▦" },
@@ -29,6 +30,7 @@ function currentPage(): PageKey {
 }
 
 export default function App() {
+  if (new URLSearchParams(window.location.search).get("demo") === "1") return <Demo />;
   const [authed, setAuthed] = useState<boolean>(!!getToken());
   const [user, setUser] = useState("");
   const [page, setPage] = useState<PageKey>(currentPage());
